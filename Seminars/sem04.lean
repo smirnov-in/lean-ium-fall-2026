@@ -259,20 +259,78 @@ section hw
   /- Define the type of propositional formulas:
     if φ and ψ are formulas, so are φ → ψ -/
   inductive Form : Type where
+    | False' : Form
+    | Var' : Var → Form
+    | Impl : Form → Form → Form
 
   /- Define a boolean evaluation of a formula -/
-  def eval (v : Var → Bool) (φ : Form) : Bool := sorry
+  def eval (v : Var → Bool) (φ : Form) : Bool :=
+    match φ with
+    | Form.False' => false
+    | Form.Var' A => v A
+    | Form.Impl A B =>
+      match eval v A, eval v B with
+      | false, false => true
+      | false, true  => true
+      | true , false => false
+      | true , true  => true
 
 
   /- Define an interpretation of a formula as Prop -/
-  def interp (v : Var → Prop) (φ : Form) : Prop := sorry
+  def interp (v : Var → Prop) (φ : Form) : Prop :=
+    match φ with
+    | Form.False' => False
+    | Form.Var' A => v A
+    | Form.Impl A B => interp v A → interp v B
 
   /- If every interpretation of a formula is provable,
     than formula is tautological -/
   theorem correct (φ : Form) :
     (∀ (v : Var → Prop), interp v φ) →
     (∀ (v : Var → Bool), eval v φ = true) := by
-    sorry
+    have interp_iff_eval (φ : Form) (v : Var → Bool) :
+      interp (λ x ↦ v x = true) φ ↔ eval v φ = true := by
+      induction φ with
+      | False' =>
+        rw [interp.eq_1]
+        rw [eval.eq_1]
+        have goal : False ↔ false = true :=
+          ⟨λ h ↦ False.elim h, λ h ↦ Bool.false_ne_true h⟩
+        exact goal
+      | Var' A =>
+        rw [interp.eq_2]
+        rw [eval.eq_2]
+      | Impl A B h1 h2 =>
+        rw [interp.eq_3]
+        rw [eval.eq_3]
+        cases hA : eval v A
+        case false =>
+          cases hB : eval v B
+          case true =>
+            simp
+            intro h_int_A
+            exact h2.mpr hB
+          case false =>
+            simp
+            intro h_int_A
+            have A_true : eval v A = true := h1.mp h_int_A
+            have lozh : False := Bool.false_ne_true (hA.symm.trans A_true)
+            contradiction
+        case true =>
+          cases hB : eval v B
+          case true =>
+            simp
+            intro h_int_A
+            exact h2.mpr hB
+          case false =>
+            simp
+            have goal : interp (fun x => v x = true) A ∧ ¬interp (fun x => v x = true) B :=
+              ⟨h1.mpr hA, λ h_int_B ↦ Bool.false_ne_true (hB.symm.trans (h2.mp h_int_B))⟩
+            exact goal
+    intro h v
+    have goal : eval v φ = true :=
+      (interp_iff_eval φ v).mp (h (λ x ↦ v x = true))
+    exact goal
 
   /- Prove the other direction in classical logic -/
   theorem complete
@@ -281,5 +339,48 @@ section hw
     (h : ∀ p : Prop, p ↔ decide p = true) :
       (∀ (v : Var → Bool), eval v φ = true) →
       (∀ (v : Var → Prop), interp v φ) := by
-    sorry
+    have  eval_iff_interp : ∀ v, eval (λ x ↦ decide (v x)) φ = true ↔ interp v φ := by
+      intro v
+      induction φ with
+      | False' =>
+        rw [interp.eq_1]
+        rw [eval.eq_1]
+        have goal : false = true ↔ False :=
+          ⟨λ h ↦ Bool.false_ne_true h, λ h ↦ False.elim h⟩
+        exact goal
+      | Var' A =>
+        rw [interp.eq_2]
+        rw [eval.eq_2]
+        exact (h (v A)).symm
+      | Impl A B h1 h2 =>
+        rw [interp.eq_3]
+        rw [eval.eq_3]
+        cases hA : eval (λ x ↦ decide (v x)) A
+        case false =>
+          cases hB : eval (λ x ↦ decide (v x)) B
+          case true =>
+            simp
+            intro h_int_A
+            exact h2.mp hB
+          case false =>
+            simp
+            intro h_int_A
+            have A_true : eval (fun x => decide (v x)) A = true := h1.mpr h_int_A
+            have lozh : False := Bool.false_ne_true (hA.symm.trans A_true)
+            contradiction
+        case true =>
+          cases hB : eval (λ x ↦ decide (v x)) B
+          case true =>
+            simp
+            intro h_int_A
+            exact h2.mp hB
+          case false =>
+            simp
+            have goal : interp v A ∧ ¬interp v B :=
+              ⟨h1.mp hA, λ h_int_B ↦ Bool.false_ne_true (hB.symm.trans (h2.mpr h_int_B))⟩
+            exact goal
+    intro h1 v
+    have goal : interp v φ :=
+      (eval_iff_interp v).mp (h1 (λ x ↦ decide (v x)))
+    exact goal
 end hw
