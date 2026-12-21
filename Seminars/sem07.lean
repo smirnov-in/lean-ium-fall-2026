@@ -242,13 +242,24 @@ Additional axioms:
 section hw
   noncomputable example {f : α → β} (hf : Function.Surjective f) :
       {g : β → α // Function.RightInverse g f} := by
-    sorry
+    exists λ b ↦ Classical.choose (hf b)
+    intro b
+    rw [Classical.choose_spec (hf b)]
 
   def choice_from_surjective_right_inverse {α : Type}
       (h : ∀ {α β : Type}  {f : α → β}, Function.Surjective f →
           {g : β → α // Function.RightInverse g f}) :
-      Nonempty α → α := by
-    sorry
+      Nonempty α → α :=
+    λ h_nonempty ↦
+      let f_point : α → Unit := λ _ ↦ ()
+      let unit_eq (x y : Unit) : x = y := by
+        cases x
+        cases y
+        rfl
+      let f_surj : Function.Surjective f_point := λ (x : Unit) ↦ by
+        obtain ⟨a⟩ := h_nonempty
+        exact ⟨a, unit_eq (f_point a) x⟩
+      (h f_surj).val ()
 
   /--
   info: 'choice_from_surjective_right_inverse' does not depend on any axioms
@@ -268,26 +279,45 @@ section hw
 
   -- Lift list contactenation to B
   instance : Mul B where
-    mul := sorry
+    mul :=
+      let f_eval : List Bool → B → B := λ a ↦
+        (Quot.lift (λ b ↦ Quot.mk step (a ++ b)) (λ b1 b2 hstep ↦ by
+          obtain ⟨u, v⟩ := hstep
+          rw [←List.append_assoc, ←List.append_assoc]
+          exact Quot.sound (step.cancel (a ++ u) v)))
+      Quot.lift (λ b ↦ f_eval b) (λ b b' hstep ↦ by
+        obtain ⟨u, v⟩ := hstep
+        exact funext (λ b'' ↦ Quot.inductionOn b'' (λ a ↦ by
+          dsimp [f_eval]
+          rw [List.append_assoc, List.append_assoc]
+          exact Quot.sound (step.cancel u (v ++ a)))))
 
-  example (x y z : B) : x * y * z = x * (y * z) := by
-    sorry
+  example (x y z : B) : x * y * z = x * (y * z) :=
+    --λ x y z ↦
+      Quot.inductionOn x (λ x' ↦
+        Quot.inductionOn y (λ y' ↦
+          Quot.inductionOn z (λ z' ↦ by
+            dsimp [HMul.hMul, Mul.mul]
+            rw [List.append_assoc])))
 
-  example (x : B) : x * 1 = x := by
-    sorry
+  example (x : B) : x * 1 = x :=
+    Quot.inductionOn x (λ x' ↦
+      congrArg (Quot.mk step) (List.append_nil x'))
 
-  example (x : B) : 1 * x = x := by
-    sorry
+  example (x : B) : 1 * x = x :=
+    Quot.inductionOn x (λ x' ↦ by
+      rfl)
 
   def L : B := Quot.mk step [false]
   def R : B := Quot.mk step [true]
 
   example : L * R = 1 := by
-    sorry
+    dsimp [HMul.hMul, Mul.mul]
+    apply Quot.sound
+    exact step.cancel [] []
 
   example : R * L ≠ 1 := by
-    sorry
-
+  
   instance : Pow B Nat where
     pow :=
       let rec pow' b
@@ -301,5 +331,5 @@ section hw
   example (m n m' n' : Nat) :
       R ^ m * L ^ n = R ^ m' * L ^ n' →
       m = m' ∧ n = n' := by
-    sorry
+
 end hw
