@@ -273,10 +273,106 @@ section hw
 
   example (a b : ℝ) :
       Tendsto (λ t ↦ F (a * t, b * t)) (𝓝 0) (𝓝 0) := by
-    sorry
+    by_cases hb : b = 0
+    · simp [F, hb]
+    · dsimp [F]
+      have b2_positive : 0 < b^2 := by
+        positivity
+      let F_t := λ t ↦ (a * t) ^ 2 * (b * t) / ((a * t) ^ 4 + (b * t) ^ 2)
+      have simpl : F_t = λ t ↦ a^2 * b / (a^4 * t + b^2 * (1 / t)) := by
+        dsimp [F_t]
+        apply funext
+        intro x
+        field_simp
+      have inverse_limit : Tendsto (λ t : ℝ ↦ 1 / t) (atTop ⊔ atBot) (𝓝 0) := by
+        simp [one_div]
+        exact ⟨tendsto_inv_atTop_zero, tendsto_inv_atBot_zero⟩
+      have t_limit : Tendsto (fun t => a ^ 4 * t) (𝓝 0) (𝓝 0) := by
+        let helper : Tendsto (fun t => a ^ 4 * t) (𝓝 0) (𝓝 (a^4 * 0)) :=
+          Tendsto.const_mul (a ^ 4) tendsto_id
+        rw [mul_zero (a ^ 4)] at helper
+        exact helper
+      have one_over_t_limit_atTop : Tendsto (λ t : ℝ ↦ b^2 * (1 / t)) (𝓝[>] 0) atTop := by
+        simp [one_div]
+        exact Tendsto.const_mul_atTop b2_positive tendsto_inv_nhdsGT_zero
+      have one_over_t_limit_atBot : Tendsto (λ t : ℝ ↦ b^2 * (1 / t)) (𝓝[<] 0) atBot := by
+        simp [one_div]
+        exact Tendsto.const_mul_atBot b2_positive tendsto_inv_nhdsLT_zero
+      have sum_limit : Tendsto (λ t : ℝ ↦ a^4 * t + b^2 * (1 / t)) (𝓝[≠] 0) (atTop ⊔ atBot) := by
+        rw [←Set.Iio_union_Ioi, nhdsWithin_union]
+        refine Tendsto.sup ?_ ?_
+        · let lemma_atBot : Tendsto (fun t => a ^ 4 * t + b ^ 2 * (1 / t)) (𝓝[<] 0) atBot := by
+            let t_limit_neg : Tendsto (λ t : ℝ ↦ a^4 * t) (𝓝[<] 0) (𝓝 0) :=
+              Tendsto.mono_left t_limit nhdsWithin_le_nhds
+            exact t_limit_neg.add_atBot one_over_t_limit_atBot
+          dsimp [Tendsto]
+          dsimp [Tendsto] at lemma_atBot
+          exact lemma_atBot.trans le_sup_right
+        · let lemma_atTop : Tendsto (fun t => a ^ 4 * t + b ^ 2 * (1 / t)) (𝓝[>] 0) atTop :=
+            let t_limit_pos : Tendsto (λ t : ℝ ↦ a^4 * t) (𝓝[>] 0) (𝓝 0) :=
+              Tendsto.mono_left t_limit nhdsWithin_le_nhds
+            t_limit_pos.add_atTop one_over_t_limit_atTop
+          dsimp [Tendsto]
+          dsimp [Tendsto] at lemma_atTop
+          let lemma_lattice : (atTop : Filter ℝ) ≤ atTop ⊔ atBot := by
+            exact le_sup_left
+          exact lemma_atTop.trans lemma_lattice
+      have simpl_limit_withot_zero : Tendsto (λ t ↦ a^2 * b / (a^4 * t + b^2 * (1 / t))) (𝓝[≠] 0) (𝓝 0) := by
+        simpa [div_eq_mul_inv] using Tendsto.const_mul (a ^ 2 * b) (inverse_limit.comp sum_limit)
+      have simpl_limit : Tendsto (λ t ↦ a^2 * b / (a^4 * t + b^2 * (1 / t))) (𝓝 0) (𝓝 0) := by
+        rw [Metric.tendsto_nhds] at simpl_limit_withot_zero
+        rw [Metric.tendsto_nhds]
+        intro ε heps
+        let helper : ∀ᶠ (x : ℝ) in 𝓝 0, x ≠ 0 → dist (a ^ 2 * b / (a ^ 4 * x + b ^ 2 * (1 / x))) 0 < ε :=
+          eventually_nhdsWithin_iff.mp (simpl_limit_withot_zero ε heps)
+        rw [Metric.eventually_nhds_iff]
+        rw [Metric.eventually_nhds_iff] at helper
+        obtain ⟨ε_1, ex_proof⟩ := helper
+        use ε_1
+        let subgoal_proof : ∀ ⦃y : ℝ⦄, dist y 0 < ε_1 → dist (a ^ 2 * b / (a ^ 4 * y + b ^ 2 * (1 / y))) 0 < ε := by
+          intro y
+          by_cases hy : y = 0
+          · simp [hy]
+            intro hhh
+            exact heps
+          · intro hhh
+            exact (ex_proof.right hhh hy) --why doesn't lean require y as an argument?
+        exact ⟨ex_proof.left, subgoal_proof⟩
+      rw [←simpl] at simpl_limit
+      dsimp [F_t] at simpl_limit
+      exact simpl_limit
 
   example : ¬ContinuousAt F (0, 0) := by
-    sorry
+    intro h
+    dsimp [ContinuousAt] at h
+    have F0_eq_0 : F (0, 0) = 0 := by
+      dsimp [F]
+      field
+    rw [F0_eq_0] at h
+    --unfold Tendsto at h
+    have seq_tendsto_12 : Tendsto (λ n : ℕ ↦ F (1/(n+1), (1/(n+1))^2)) atTop (𝓝 (1/2 : ℝ)) := by
+      let lemma1_proof : (λ n : ℕ ↦ F (1/(n+1), (1/(n+1))^2)) = (λ _ ↦ 1/2) := by
+        dsimp [F]
+        norm_num
+        apply funext
+        intro x
+        field_simp
+        ring
+      rw [lemma1_proof]
+      exact tendsto_const_nhds
+    have seq_tendsto_0 : Tendsto (λ n : ℕ ↦ F (1/(n+1), (1/(n+1))^2)) atTop (𝓝 0) := by
+      let a_n : ℕ → ℝ × ℝ := λ n ↦ (1 / (n + 1), (1 / (n + 1)) ^ 2)
+      let a_n_tendsto_0 : Tendsto a_n atTop (𝓝 (0, 0)) := by
+        let h_left : Tendsto (λ n : ℕ ↦ 1 / (n + 1 : ℝ)) atTop (𝓝 0) := tendsto_one_div_add_atTop_nhds_zero_nat
+        let h_right : Tendsto (λ n : ℕ ↦ (1 / (n + 1 : ℝ))^2) atTop (𝓝 0) := by
+          let hh : (0 : ℝ) = 0^2 := by ring
+          rw [hh]
+          exact h_left.pow 2
+        rw [nhds_prod_eq]
+        exact Tendsto.prodMk h_left h_right
+      exact h.comp a_n_tendsto_0
+    have zero_eq_12 : (0 : ℝ) = (1/2 : ℝ) := tendsto_nhds_unique seq_tendsto_0 seq_tendsto_12
+    norm_num at zero_eq_12
 
   example :
       ¬ ∃ a : ℝ, Tendsto (λ n : ℕ ↦ Real.sin n) atTop (𝓝 a) := by
